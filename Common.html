@@ -74,7 +74,7 @@
     </div>
     <div class="search-modal-bar">
       <input type="search" id="search-modal-input" placeholder="내용·비고" enterkeyhint="search"
-             onkeydown="if(event.key==='Enter'){event.preventDefault();submitSearchModal();}">
+             oninput="onSearchModalInput(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();submitSearchModal();}">
       <button type="button" class="search-go-btn" onclick="submitSearchModal()">검색</button>
     </div>
     <div id="search-modal-summary" class="search-summary"></div>
@@ -777,12 +777,37 @@
 
   /** 팝업 안에서 다시 검색: 위쪽 검색창에도 같은 검색어를 넣어 둔다 */
   function submitSearchModal() {
+    clearTimeout(searchModalTimer);
     const v = document.getElementById('search-modal-input').value || '';
     if (!v.trim()) { showToast('검색어를 입력하세요'); return; }
     searchKeyword = v;
     const si = document.getElementById('search-input');
     if (si) si.value = v;
     searchShown = SEARCH_PAGE;
+    renderSearchResults();
+    document.getElementById('search-modal-list').scrollTop = 0;
+  }
+
+  /**
+   * 자동 검색 (2026-12-11): 팝업 검색창에 입력을 0.3초 멈추면 결과를 바로 바꾼다. 엔터·[검색]도 그대로 된다.
+   *   검색창을 비우면 결과 대신 안내만 보이고, 위쪽 검색창에도 같은 검색어가 들어간다.
+   */
+  let searchModalTimer = null;
+  function onSearchModalInput(el) {
+    clearTimeout(searchModalTimer);
+    searchModalTimer = setTimeout(function () { applySearchModalKeyword(el.value || ''); }, 300);
+  }
+
+  function applySearchModalKeyword(v) {
+    searchKeyword = v;
+    const si = document.getElementById('search-input');
+    if (si) si.value = v;
+    searchShown = SEARCH_PAGE;
+    if (!v.trim()) {
+      document.getElementById('search-modal-summary').innerText = '';
+      document.getElementById('search-modal-list').innerHTML = '<div class="search-empty">검색어를 입력하세요.</div>';
+      return;
+    }
     renderSearchResults();
     document.getElementById('search-modal-list').scrollTop = 0;
   }

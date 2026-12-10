@@ -20,8 +20,6 @@
     .scope-btn { border: none; background: var(--surface); padding: 12px 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); cursor: pointer; }
     .scope-btn.active { background: var(--accent); color: #fff; }
     /* 처음으로: + 버튼 위. 처음 화면이 아니거나 아래로 내려가 있을 때만 보인다 */
-    .home-btn { position: fixed; right: 20px; bottom: 96px; display: none; align-items: center; gap: 4px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 500; cursor: pointer; }
-    .home-btn.show { display: flex; }
 
     .fab-btn { position: fixed; right: 20px; bottom: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 32px; font-weight: 200; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 500; display:flex; align-items:center; justify-content:center; }
 
@@ -38,6 +36,7 @@
     .rank-header { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
     .rank-bg { width: 100%; background: var(--surface-2); height: 8px; border-radius: 4px; overflow: hidden; }
     .rank-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+    .title-btns { display: flex; gap: 6px; flex: none; }
     .drill-back { display: none; font-size: 12px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
 
     .acc-group { border: 1px solid var(--border); border-radius: 12px; background: #fff; margin-bottom: 12px; overflow: hidden; }
@@ -99,9 +98,13 @@
   <!-- 지출 분석 (예산 집행률 탭은 2026-12-11 없앴다. 복원은 브랜치 archive/budget-feature) -->
   <div class="card">
     <div id="tab-pane-analysis">
-      <div class="title" style="margin-bottom:14px;">
+      <div class="title" style="margin-bottom:14px; gap:8px;">
         <span id="m-chart-title">지출 분석</span>
-        <button type="button" id="m-drill-back" class="drill-back" onclick="clearDrilldown()">← 대분류로</button>
+        <span class="title-btns">
+          <button type="button" id="m-drill-back" class="drill-back" onclick="clearDrilldown()">← 대분류로</button>
+          <!-- 처음으로 (카드 안): 처음 화면이 아닐 때만 보인다. 화면 아래쪽 떠 있는 버튼과 같은 동작 -->
+          <button type="button" id="m-card-home" class="drill-back" onclick="goHome()">⟲ 처음으로</button>
+        </span>
       </div>
       <div id="m-ranking"></div>
     </div>
@@ -110,7 +113,6 @@
   <div class="title" style="padding: 0 4px; margin-top:24px;">거래내역</div>
   <div id="m-accordion"></div>
 
-  <button type="button" id="home-btn" class="home-btn" onclick="goHome()" aria-label="처음 화면으로">⟲ 처음으로</button>
   <button class="fab-btn" onclick="openRegisterModal()">+</button>
 
   <input type="hidden" id="start-date"><input type="hidden" id="end-date">
@@ -190,12 +192,11 @@
       updateHomeBtn();
     }
 
-    /** 처음 화면이 아니거나(소분류 보기·검색·다른 달) 아래로 내려가 있으면 '처음으로' 버튼을 보인다 */
+    /** 처음 화면이 아니면(소분류 보기·검색·다른 달) 지출 분석 카드의 '처음으로' 버튼을 보인다 */
     function updateHomeBtn() {
-      const btn = document.getElementById('home-btn');
-      if (btn) btn.classList.toggle('show', !isHomeState() || window.scrollY > 400);
+      const cardBtn = document.getElementById('m-card-home');
+      if (cardBtn) cardBtn.style.display = isHomeState() ? 'none' : 'inline-block';
     }
-    window.addEventListener('scroll', updateHomeBtn, { passive: true });
 
     /** goHome()이 부른다: 날짜 묶음 펼침 상태도 처음처럼 (오늘 하나만 펼침) */
     function onGoHome() {

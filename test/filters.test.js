@@ -137,6 +137,23 @@ console.log('\n=== 전체 검색: 미래 날짜(정기 일괄 입력분)는 아�
   r.check('결과 없음 안내', ctx.searchResultsHtml([], 200, '2026-12-11').includes('찾는 내역이 없습니다'), true);
 }
 
+console.log('\n=== 팝업 자동 검색: 입력하면 결과가 바로 바뀜 ===');
+{
+  const ctx = monthCtx();
+  ctx.setSearchScope('all');
+  ctx.applySearchModalKeyword('김밥');
+  r.check('검색어 반영', evalIn(ctx, 'searchKeyword'), '김밥');
+  r.check('위쪽 검색창에도 같은 검색어', ctx.document.getElementById('search-input').value, '김밥');
+  r.check('요약에 건수', ctx.document.getElementById('search-modal-summary').innerText.includes('3건'), true);
+  r.check('결과 3줄', (ctx.document.getElementById('search-modal-list').innerHTML.match(/data-search-id=/g) || []).length, 3);
+  ctx.applySearchModalKeyword('김밥천');
+  r.check('더 치면 좁혀짐', (ctx.document.getElementById('search-modal-list').innerHTML.match(/data-search-id=/g) || []).length, 1);
+  ctx.applySearchModalKeyword('  ');
+  r.check('비우면 안내만', ctx.document.getElementById('search-modal-list').innerHTML.includes('검색어를 입력하세요'), true);
+  r.check('비우면 요약도 비움', ctx.document.getElementById('search-modal-summary').innerText, '');
+  r.check('아래 목록은 계속 그 달 전체', ctx.getFilteredTransactions().length, 3);
+}
+
 console.log('\n=== 처음으로 ===');
 {
   const ctx = loadCommon({ elements: { 'month-filter': '2026-09', 'start-date': '', 'end-date': '' } });
