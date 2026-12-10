@@ -22,10 +22,17 @@
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
     .title { font-size: 18px; font-weight: bold; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
 
-    .tab-bar { display: flex; gap: 6px; background: var(--surface-2); border-radius: 10px; padding: 4px; margin-bottom: 16px; }
-    .tab-btn { flex: 1; border: none; background: transparent; padding: 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); border-radius: 8px; cursor: pointer; }
-    .tab-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
     
+    /* 검색 범위 토글 [이번 달 | 전체] + 검색창 + (전체일 때만) 검색 버튼 */
+    .search-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .search-bar input { flex: 1; min-width: 0; padding: 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+    .scope-toggle { display: flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .scope-btn { border: none; background: var(--surface); padding: 12px 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); cursor: pointer; }
+    .scope-btn.active { background: var(--accent); color: #fff; }
+    /* 처음으로: + 버튼 위. 처음 화면이 아니거나 아래로 내려가 있을 때만 보인다 */
+    .home-btn { position: fixed; right: 20px; bottom: 96px; display: none; align-items: center; gap: 4px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 500; cursor: pointer; }
+    .home-btn.show { display: flex; }
+
     .fab-btn { position: fixed; right: 20px; bottom: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 32px; font-weight: 200; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 500; display:flex; align-items:center; justify-content:center; }
 
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
@@ -68,9 +75,16 @@
   <div id="month-nav" class="month-nav-wrap" style="margin-bottom:12px;"></div>
   <input type="hidden" id="month-filter">
 
-  <!-- [STEP3B] 내용·비고 검색 -->
-  <input type="search" id="search-input" placeholder="내용·비고 검색" oninput="handleSearchInput(this)"
-         style="width:100%; padding:12px; font-size:16px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); margin-bottom:12px;">
+  <!-- 내용·비고 검색: [이번 달]은 아래 목록을 거르고, [전체]는 [검색]을 누르면 전체 기간 결과를 팝업으로 보여 준다 -->
+  <div class="search-bar">
+    <div class="scope-toggle" role="group" aria-label="검색 범위">
+      <button type="button" class="scope-btn active" data-search-scope="month" onclick="setSearchScope('month')">이번 달</button>
+      <button type="button" class="scope-btn" data-search-scope="all" onclick="setSearchScope('all')">전체</button>
+    </div>
+    <input type="search" id="search-input" placeholder="내용·비고 검색" enterkeyhint="search"
+           oninput="handleSearchInput(this)" onkeydown="onSearchKeydown(event)">
+    <button type="button" id="search-all-btn" class="search-go-btn" style="display:none;" onclick="runAllSearch()">검색</button>
+  </div>
 
   <div class="card">
     <div class="summary-box" style="margin-bottom:16px;">
@@ -92,22 +106,9 @@
     </div>
   </div>
 
-  <!-- [STEP3B] 예산 집행률 / 지출 분석 통합 카드 (탭으로 전환) -->
+  <!-- 지출 분석 (예산 집행률 탭은 2026-12-11 없앴다. 복원은 브랜치 archive/budget-feature) -->
   <div class="card">
-    <div class="tab-bar">
-      <button type="button" class="tab-btn active" id="tab-btn-budget" onclick="setStatsTab('budget')">예산 집행률</button>
-      <button type="button" class="tab-btn" id="tab-btn-analysis" onclick="setStatsTab('analysis')">지출 분석</button>
-    </div>
-
-    <div id="tab-pane-budget">
-      <div class="title" id="m-budget-head" style="margin-bottom:14px; display:none;">
-        <span id="m-budget-title"></span>
-        <button type="button" id="m-budget-drill-back" class="drill-back" onclick="clearBudgetDrilldown()">← 대분류로</button>
-      </div>
-      <div id="m-budget"></div>
-    </div>
-
-    <div id="tab-pane-analysis" style="display:none;">
+    <div id="tab-pane-analysis">
       <div class="title" style="margin-bottom:14px;">
         <span id="m-chart-title">지출 분석</span>
         <button type="button" id="m-drill-back" class="drill-back" onclick="clearDrilldown()">← 대분류로</button>
@@ -119,6 +120,7 @@
   <div class="title" style="padding: 0 4px; margin-top:24px;">거래내역</div>
   <div id="m-accordion"></div>
 
+  <button type="button" id="home-btn" class="home-btn" onclick="goHome()" aria-label="처음 화면으로">⟲ 처음으로</button>
   <button class="fab-btn" onclick="openRegisterModal()">+</button>
 
   <input type="hidden" id="start-date"><input type="hidden" id="end-date">
@@ -195,6 +197,23 @@
   </div>
 </div>
 
+<!-- 전체 기간 검색 팝업 (2026-12-11). 아래 거래내역·월 막대는 건드리지 않고 여기서만 보여 준다 -->
+<div id="search-modal" class="modal-overlay" onclick="if(event.target===this) closeSearchModal()">
+  <div class="modal-content search-modal-content">
+    <div class="modal-header">
+      <h2>전체 기간 검색</h2>
+      <button type="button" class="close-btn" onclick="closeSearchModal()">&times;</button>
+    </div>
+    <div class="search-modal-bar">
+      <input type="search" id="search-modal-input" placeholder="내용·비고" enterkeyhint="search"
+             onkeydown="if(event.key==='Enter'){event.preventDefault();submitSearchModal();}">
+      <button type="button" class="search-go-btn" onclick="submitSearchModal()">검색</button>
+    </div>
+    <div id="search-modal-summary" class="search-summary"></div>
+    <div id="search-modal-list" class="modal-body search-list"></div>
+  </div>
+</div>
+
 <style>
   .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26, 26, 26, 0.45); align-items: center; justify-content: center; z-index: 10000; padding: 16px; }
   .modal-overlay.open { display: flex; }
@@ -204,6 +223,23 @@
   .close-btn { background: none; border: none; font-size: 24px; color: var(--text-dim); cursor: pointer; padding: 0; }
   .modal-body { padding: 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; }
   
+  /* 전체 검색 팝업: 수정 팝업(register-modal)이 그 위에 떠야 하므로 한 단계 아래 */
+  #search-modal { z-index: 9990; }
+  .search-modal-content { max-width: 520px; height: 90vh; }
+  .search-modal-bar { display: flex; gap: 8px; padding: 12px 18px 0; }
+  .search-modal-bar input { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .search-go-btn { flex: none; background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .search-summary { padding: 10px 18px; font-size: 13px; color: var(--text-dim); font-weight: 600; border-bottom: 1px solid var(--border); }
+  .search-list { display: block; padding: 0 18px 18px; }
+  .search-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .search-row-date { font-size: 12px; color: var(--text-dim); font-weight: 600; margin-bottom: 3px; }
+  .search-row-name { font-size: 15px; font-weight: 700; word-break: break-all; }
+  .search-row-note { font-size: 12px; color: var(--text-dim); margin-top: 2px; word-break: break-all; }
+  .search-row-amt { font-size: 15px; font-weight: 800; flex: none; }
+  .search-divider { margin-top: 14px; padding: 6px 0; font-size: 12px; font-weight: 700; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+  .search-more { margin-top: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-weight: 700; cursor: pointer; }
+  .search-empty { padding: 24px 0; text-align: center; color: var(--text-dim); font-size: 14px; }
+
   .modal-footer { padding: 16px 18px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; flex: none; }
   .btn-outline, .btn-primary-sm { flex: 1; padding: 14px 20px; font-size: 16px; font-weight: 700; border-radius: 10px; cursor: pointer; text-align: center; }
   .btn-outline { background: var(--surface); border: 1px solid var(--text-dim); color: var(--text); }
@@ -306,10 +342,10 @@
   // [STEP3B] 조회 조건 상태
   const filterState = { 대분류: new Set(), 소분류: new Set(), 결제수단: new Set() };
   let searchKeyword = '';   // 내용/비고 검색어
+  // 검색 범위: 'month' = 지금처럼 아래 거래내역을 그 달 안에서 거른다 / 'all' = 전체 기간을 팝업으로 보여 준다(목록은 안 거름)
+  let searchScope = 'month';
   let drilldownMain = null; // 소분류 드릴다운 대상 대분류 (null이면 대분류 보기)
-  let budgetDrillMain = null; // [신규] 예산 집행률 카드 전용 소분류 드릴다운 대상 대분류
   let drillSub = null;        // [신규] 소분류 보기에서 고른 소분류 (거래내역만 이 소분류로 거른다)
-  let budgetMap = {};       // { 'YYYY-MM': { 대분류: 예산액 } }
 
   // [퀵등록] 자주 쓰는 항목 집계 기준
   const QUICK_ADD_DAYS = 14;  // 최근 2주
@@ -417,7 +453,6 @@
     buildFilterOptions();
     buildFormOptions();
     buildQuickAddItems();
-    buildBudgetMap();          // [STEP3B] 예산_설정 파싱
 
     const firstLoad = isInitialLoad;
     if (firstLoad) loadPerf.dataDone = Date.now();
@@ -630,7 +665,7 @@
   function getFilteredTransactions() {
     const startDate = document.getElementById('start-date') ? document.getElementById('start-date').value : '';
     const endDate = document.getElementById('end-date') ? document.getElementById('end-date').value : '';
-    const kw = searchKeyword.trim().toLowerCase();
+    const kw = searchScope === 'month' ? searchKeyword.trim().toLowerCase() : '';
 
     return allTransactions.filter(t => {
       if (startDate && t.날짜 < startDate) return false;
@@ -648,153 +683,22 @@
   }
 
   // ---------------------------------------------------------------------------
-  // [STEP3B] 예산
+  // 소분류 보기 (지출 분석에서 대분류를 눌러 들어간 상태)
+  //   예산 집행률 카드는 2026-12-11 없앴다. 복원은 git 브랜치 archive/budget-feature (README '예산 기능 제거' 참고)
   // ---------------------------------------------------------------------------
-  // 년월 칸을 비운 행은 '기본 예산'으로, 그 달 행이 없는 모든 달에 쓴다(2026-11-13 사용자 요청: 예산은 한 세트로 관리).
-  // 년월을 적은 행이 있으면 그 달만 그 값을 쓴다(예전 월별 데이터와도 호환).
-  const DEFAULT_BUDGET_KEY = '기본';
-
-  function buildBudgetMap() {
-    budgetMap = {};
-    (rawData['예산_설정'] || []).forEach(r => {
-      const rawYm = String(r['년월'] == null ? '' : r['년월']).trim();
-      const ym = rawYm === '' ? DEFAULT_BUDGET_KEY : normalizeYearMonth(rawYm);
-      const main = String(r['대분류'] || '').trim();
-      const amt = Math.abs(Number(r['예산액']) || 0);
-      if (!ym || !main || amt <= 0) return;
-      if (!budgetMap[ym]) budgetMap[ym] = {};
-      budgetMap[ym][main] = (budgetMap[ym][main] || 0) + amt;
-    });
-  }
-
-  // '2026-09' / '2026-9' / Date 문자열 등을 'YYYY-MM'으로 통일
-  function normalizeYearMonth(v) {
-    if (!v) return '';
-    const s = String(v).trim();
-    const m = s.match(/^(\d{4})[-./]?(\d{1,2})/);
-    return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}` : '';
-  }
-
   function currentYearMonth() {
     const mf = document.getElementById('month-filter');
     return mf && mf.value ? mf.value : '';
   }
 
-  /** 선택된 달의 예산 대비 집행 현황을 계산한다. 예산이 없으면 빈 배열. */
-  function getBudgetProgress() {
-    const ym = currentYearMonth();
-    const budgets = budgetMap[ym] || budgetMap[DEFAULT_BUDGET_KEY];
-    if (!ym || !budgets || Object.keys(budgets).length === 0) return [];
-
-    // 집행액은 드릴다운/검색에 흔들리지 않도록 '해당 월 전체 지출' 기준으로 계산한다
-    const spent = {};
-    allTransactions.forEach(t => {
-      if (t.구분 !== '지출' || !t.날짜 || t.날짜.substring(0, 7) !== ym) return;
-      const m = t.대분류 || '기타';
-      spent[m] = (spent[m] || 0) + Math.abs(t.금액);
-    });
-
-    return Object.keys(budgets).map(main => {
-      const budget = budgets[main];
-      const used = spent[main] || 0;
-      const pct = budget > 0 ? (used / budget) * 100 : 0;
-      return { 대분류: main, 예산: budget, 집행: used, 비율: pct, 잔액: budget - used };
-    }).sort((a, b) => b.비율 - a.비율);
-  }
-
-  /** 집행률에 따른 색상: 80% 이상 주황, 100% 초과 빨강 */
-  function budgetColor(pct) {
-    if (pct >= 100) return 'var(--danger)';
-    if (pct >= 80) return '#E8890C';
-    return 'var(--accent)';
-  }
-
-  /** [신규] 예산 집행률 카드에서 특정 대분류의 소분류별 지출 내역 (남은 예산 없이 지출액만) */
-  function getBudgetSubBreakdown(mainCat) {
-    const ym = currentYearMonth();
-    const sums = {};
-    allTransactions.forEach(t => {
-      if (t.구분 !== '지출' || !t.날짜 || t.날짜.substring(0, 7) !== ym) return;
-      if (t.대분류 !== mainCat) return;
-      const s = t.소분류 || '기타';
-      sums[s] = (sums[s] || 0) + Math.abs(t.금액);
-    });
-    return Object.entries(sums).map(([소분류, 금액]) => ({ 소분류, 금액 })).sort((a, b) => b.금액 - a.금액);
-  }
-
-  /**
-   * PC/모바일 공용 예산 진행바 HTML. 대분류 클릭 시 남은 예산 없이 소분류 지출로 드릴다운한다.
-   * 드릴다운 제목/뒤로 버튼은 지출 분석과 같은 모양이 되도록 각 페이지가 직접 그린다.
-   */
-  function renderBudgetHtml() {
-    if (budgetDrillMain) {
-      const subRows = getBudgetSubBreakdown(budgetDrillMain);
-      const total = subRows.reduce((a, b) => a + b.금액, 0);
-      if (subRows.length === 0) {
-        return '<div style="color:var(--text-dim); font-size:13px;">이 달에 지출 내역이 없습니다.</div>';
-      }
-      // 행 모양은 페이지별 .rank-* CSS를 따른다 (모바일은 지출 분석 순위 목록과 동일)
-      return subRows.map((r, i) => {
-        const pct = total > 0 ? Math.round((r.금액 / total) * 100) : 0;
-        return `
-          <div class="rank-row ${subRowClass(r.소분류)}" data-drill-sub="${escapeHtml(r.소분류)}">
-            <div class="rank-header"><span>${escapeHtml(r.소분류)}</span><span>${formatWon(r.금액)} <span style="color:var(--text-dim); font-size:12px;">${pct}%</span></span></div>
-            <div class="rank-bg"><div class="rank-fill" style="width:${pct}%; background:${paletteAt(i)};"></div></div>
-          </div>`;
-      }).join('');
-    }
-
-    const rows = getBudgetProgress();
-    if (rows.length === 0) {
-      return '<div style="color:var(--text-dim); font-size:13px; line-height:1.7;">' +
-             '예산이 설정되지 않았습니다.<br>' +
-             '시트 메뉴 <b>[가계부 도구 &gt; 관리 &gt; 예산 시트 만들기]</b>로 <b>예산_설정</b> 시트를 만든 뒤 ' +
-             '대분류·예산액을 입력하세요. 년월 칸은 비워 두면 매달 같은 예산을 씁니다.</div>';
-    }
-    return rows.map(r => {
-      const color = budgetColor(r.비율);
-      const width = Math.min(r.비율, 100);
-      const over = r.잔액 < 0;
-      return `
-        <div class="drill-clickable" data-budget-drill="${escapeHtml(r.대분류)}" style="margin-bottom:14px; cursor:pointer;">
-          <div style="display:flex; justify-content:space-between; align-items:baseline; font-size:13px; margin-bottom:5px;">
-            <span style="font-weight:700;">${escapeHtml(r.대분류)}</span>
-            <span style="font-weight:600;">
-              ${formatWon(r.집행)} <span style="color:var(--text-dim);">/ ${formatWon(r.예산)}</span>
-              <span style="color:${color}; font-weight:800; margin-left:6px;">${Math.round(r.비율)}%</span>
-            </span>
-          </div>
-          <div style="background:var(--surface-2); height:9px; border-radius:5px; overflow:hidden;">
-            <div style="width:${width}%; height:100%; background:${color}; transition:width .3s;"></div>
-          </div>
-          <div style="font-size:12px; color:${over ? 'var(--danger)' : 'var(--text-dim)'}; margin-top:4px;">
-            ${over ? `예산 초과 ${formatWon(Math.abs(r.잔액))}` : `남은 예산 ${formatWon(r.잔액)}`}
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  function setBudgetDrilldown(mainCat) {
-    budgetDrillMain = mainCat;
-    drilldownMain = null; // 거래내역은 마지막에 고른 분류 하나로만 거른다
-    drillSub = null;
-    if (typeof renderView === 'function') renderView();
-  }
-
-  /** 예산 집행률에서 소분류로 들어가 있으면 거래내역을 그 대분류로만 거른다 (지출 분석 집계에는 쓰지 않음) */
-  function applyBudgetDrillToList(list) {
-    return budgetDrillMain ? list.filter(t => t.대분류 === budgetDrillMain) : list;
-  }
-
-  /** 거래내역 목록용: 예산 소분류 보기의 대분류 + 고른 소분류까지 거른다 (집계에는 쓰지 않음) */
+  /** 거래내역 목록용: 소분류 보기에서 고른 소분류로만 거른다 (집계에는 쓰지 않음) */
   function applyDrillToList(list) {
-    const l = applyBudgetDrillToList(list);
-    return drillSub ? l.filter(t => (t.소분류 || '기타') === drillSub) : l;
+    return drillSub ? list.filter(t => (t.소분류 || '기타') === drillSub) : list;
   }
 
   /** 소분류 보기에서 소분류를 고르거나(같은 것을 다시 누르면) 해제한다 */
   function setDrillSub(sub) {
-    if (!budgetDrillMain && !drilldownMain) return;
+    if (!drilldownMain) return;
     drillSub = (drillSub === sub) ? null : sub;
     if (typeof renderView === 'function') renderView();
   }
@@ -805,29 +709,12 @@
   }
 
   /** 소분류 보기 중인지 (거래내역 전부 펼침 기준) */
-  function isDrillActive() { return !!(budgetDrillMain || drilldownMain); }
+  function isDrillActive() { return !!drilldownMain; }
 
-  function clearBudgetDrilldown() {
-    budgetDrillMain = null;
-    drillSub = null;
-    if (typeof renderView === 'function') renderView();
-  }
-
-  /** 모바일 탭을 바꿀 때: 두 소분류 보기를 모두 닫아 거래내역을 처음처럼 전체로 되돌린다 */
-  function clearAllDrilldowns() {
-    if (!budgetDrillMain && !drilldownMain && !drillSub) return;
-    budgetDrillMain = null;
+  /** 소분류 보기를 닫아 거래내역을 처음처럼 전체로 되돌린다 (렌더는 하지 않음) */
+  function resetDrillState() {
     drilldownMain = null;
     drillSub = null;
-    if (typeof renderView === 'function') renderView();
-  }
-
-  /** renderBudgetHtml()을 innerHTML로 심은 뒤 호출한다. 대분류 행 클릭을 드릴다운에 연결한다. */
-  function bindBudgetDrillClicks(containerId) {
-    const box = document.getElementById(containerId);
-    if (!box) return;
-    box.querySelectorAll('[data-budget-drill]').forEach(el =>
-      el.addEventListener('click', () => setBudgetDrilldown(el.getAttribute('data-budget-drill'))));
   }
 
   // ---------------------------------------------------------------------------
@@ -897,7 +784,6 @@
   // ---------------------------------------------------------------------------
   function setDrilldown(mainCat) {
     drilldownMain = (drilldownMain === mainCat) ? null : mainCat;
-    budgetDrillMain = null; // 거래내역은 마지막에 고른 분류 하나로만 거른다
     drillSub = null;
     if (typeof renderView === 'function') renderView();
   }
@@ -922,10 +808,183 @@
   let searchInputTimer = null;
   function handleSearchInput(el) {
     searchKeyword = el.value || '';
+    if (searchScope !== 'month') return; // 전체 범위는 [검색]이나 엔터를 눌렀을 때 팝업으로 보여 준다
     clearTimeout(searchInputTimer);
     searchInputTimer = setTimeout(function () {
       if (typeof renderView === 'function') renderView();
     }, 300);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 검색 범위 [이번 달 | 전체] + 전체 기간 검색 팝업 (2026-12-11)
+  //   이번 달: 기존 그대로 입력하는 대로 아래 거래내역을 거른다.
+  //   전체: 아래 목록·월 막대·요약은 그대로 두고, [검색]/엔터를 누르면 팝업에 전체 기간 결과를 보여 준다.
+  //   팝업은 줄마다 날짜(연도 포함)를 붙이고, 오늘 이후(정기 일괄 입력분)는 '예정' 구분선 아래에 둔다.
+  // ---------------------------------------------------------------------------
+  const SEARCH_PAGE = 200;     // 휴대폰이 느려지지 않게 200건씩 그린다
+  let searchShown = SEARCH_PAGE;
+
+  /** 내용·비고에 검색어가 든 전체 기간 거래. 오늘까지 최신순 → 그 아래 미래 날짜 최신순 (목록과 같은 규칙) */
+  function searchAllTransactions(keyword) {
+    const kw = String(keyword || '').trim().toLowerCase();
+    if (!kw) return [];
+    const cmp = makeTxnDateComparator(formatDate(new Date()));
+    return allTransactions
+      .filter(t => ((t.내용 || '') + ' ' + (t.비고 || '')).toLowerCase().indexOf(kw) !== -1)
+      .slice()
+      .sort((a, b) => cmp(a.날짜 || '-', b.날짜 || '-'));
+  }
+
+  /** 팝업 목록 HTML. rows는 searchAllTransactions 결과, shown은 그릴 개수 */
+  function searchResultsHtml(rows, shown, todayStr) {
+    if (rows.length === 0) return '<div class="search-empty">찾는 내역이 없습니다.</div>';
+    let html = '';
+    let inFuture = false;
+    rows.slice(0, shown).forEach(t => {
+      const d = t.날짜 || '-';
+      if (!inFuture && d !== '-' && d > todayStr) {
+        inFuture = true;
+        html += '<div class="search-divider">오늘 이후 예정</div>';
+      }
+      const amtColor = t.금액 < 0 ? 'var(--danger)' : 'var(--ok)';
+      html += `
+        <div class="search-row" data-search-id="${escapeHtml(t.일련번호 || '')}">
+          <div>
+            <div class="search-row-date">${formatDateLabel(d)} · ${escapeHtml(t.대분류)} · ${escapeHtml(t.소분류)}</div>
+            <div class="search-row-name">${escapeHtml(t.내용)}</div>
+            ${t.비고 ? `<div class="search-row-note">${escapeHtml(t.비고)}</div>` : ''}
+          </div>
+          <div class="search-row-amt" style="color:${amtColor};">${formatWon(t.금액)}</div>
+        </div>`;
+    });
+    if (rows.length > shown) {
+      html += `<button type="button" class="search-more" onclick="showMoreSearch()">더 보기 (${rows.length - shown}건 남음)</button>`;
+    }
+    return html;
+  }
+
+  function searchSummaryText(rows) {
+    let exp = 0, inc = 0;
+    rows.forEach(t => { if (t.구분 === '지출') exp += Math.abs(t.금액); else inc += Math.abs(t.금액); });
+    return `'${searchKeyword.trim()}' 전체 기간 ${rows.length}건` +
+           (exp ? ` · 지출 ${formatWon(exp)}` : '') + (inc ? ` · 수입 ${formatWon(inc)}` : '');
+  }
+
+  function renderSearchResults() {
+    const list = document.getElementById('search-modal-list');
+    if (!list) return;
+    const rows = searchAllTransactions(searchKeyword);
+    document.getElementById('search-modal-summary').innerText = searchSummaryText(rows);
+    list.innerHTML = searchResultsHtml(rows, searchShown, formatDate(new Date()));
+  }
+
+  function isSearchModalOpen() {
+    const m = document.getElementById('search-modal');
+    return !!m && m.classList.contains('open');
+  }
+
+  /** 저장·삭제 뒤 다시 그릴 때 팝업이 열려 있으면 결과도 새로 고친다 (각 페이지 renderView에서 부른다) */
+  function refreshSearchModal() { if (isSearchModalOpen()) renderSearchResults(); }
+
+  function openSearchModal() {
+    searchShown = SEARCH_PAGE;
+    document.getElementById('search-modal-input').value = searchKeyword;
+    renderSearchResults();
+    if (!isSearchModalOpen()) {
+      document.getElementById('search-modal').classList.add('open');
+      pushModalHistory();
+    }
+    document.getElementById('search-modal-list').scrollTop = 0;
+  }
+
+  /** fromHistory: 뒤로가기로 닫힌 경우 (closeRegisterModal과 같은 규칙) */
+  function closeSearchModal(fromHistory) {
+    const m = document.getElementById('search-modal');
+    if (!m || !m.classList.contains('open')) return;
+    m.classList.remove('open');
+    if (fromHistory !== true && MODAL_HISTORY && !isRegisterModalOpen()) {
+      try { if (history.state && history.state.bobModal) { pendingModalBack = true; history.back(); } } catch (e) {}
+    }
+  }
+
+  /** 팝업 안에서 다시 검색: 위쪽 검색창에도 같은 검색어를 넣어 둔다 */
+  function submitSearchModal() {
+    const v = document.getElementById('search-modal-input').value || '';
+    if (!v.trim()) { showToast('검색어를 입력하세요'); return; }
+    searchKeyword = v;
+    const si = document.getElementById('search-input');
+    if (si) si.value = v;
+    searchShown = SEARCH_PAGE;
+    renderSearchResults();
+    document.getElementById('search-modal-list').scrollTop = 0;
+  }
+
+  function showMoreSearch() { searchShown += SEARCH_PAGE; renderSearchResults(); }
+
+  /** [전체]일 때만 [검색] 버튼을 보이고, 검색창 안내 문구도 범위에 맞춘다 */
+  function renderSearchScopeUi() {
+    document.querySelectorAll('[data-search-scope]').forEach(b =>
+      b.classList.toggle('active', b.getAttribute('data-search-scope') === searchScope));
+    const btn = document.getElementById('search-all-btn');
+    if (btn) btn.style.display = searchScope === 'all' ? '' : 'none';
+    const si = document.getElementById('search-input');
+    if (si) si.placeholder = searchScope === 'all' ? '전체 기간 검색' : '내용·비고 검색';
+  }
+
+  /** 범위 바꾸기. 같은 검색어를 범위만 바꿔 볼 수 있게: 전체로 바꾸면 목록 거르기를 풀고 바로 팝업, 이번 달로 바꾸면 목록을 거른다 */
+  function setSearchScope(scope) {
+    if (scope !== 'month' && scope !== 'all') return;
+    const changed = scope !== searchScope;
+    searchScope = scope;
+    renderSearchScopeUi();
+    if (!changed) return;
+    if (typeof renderView === 'function') renderView();
+    if (scope === 'all' && searchKeyword.trim()) openSearchModal();
+  }
+
+  function runAllSearch() {
+    if (!searchKeyword.trim()) { showToast('검색어를 입력하세요'); return; }
+    openSearchModal();
+  }
+
+  function onSearchKeydown(ev) {
+    if (ev.key === 'Enter' && searchScope === 'all') { ev.preventDefault(); runAllSearch(); }
+  }
+
+  // 팝업의 줄을 누르면 수정 팝업을 연다 (수정 팝업이 그 위에 뜬다)
+  document.addEventListener('click', function (ev) {
+    const row = ev.target && ev.target.closest ? ev.target.closest('[data-search-id]') : null;
+    if (!row) return;
+    const id = row.getAttribute('data-search-id');
+    if (!id) return;
+    if (isPendingId(id)) { showToast('저장 처리 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
+    const txn = allTransactions.find(t => String(t.일련번호) === String(id));
+    if (txn) openEditModal(txn);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 처음으로 (2026-12-11): 소분류 보기·검색·검색 범위를 풀고 이번 달로 돌아가 맨 위로 올린다
+  // ---------------------------------------------------------------------------
+  /** 처음 화면인지: 이번 달 · 소분류 보기 없음 · 검색어 없음 · 검색 범위 '이번 달' */
+  function isHomeState() {
+    return !drilldownMain && !drillSub && !searchKeyword.trim() && searchScope === 'month' &&
+           currentYm() === ymOf(new Date());
+  }
+
+  function goHome() {
+    resetDrillState();
+    searchKeyword = '';
+    ['search-input', 'search-modal-input'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    searchScope = 'month';
+    renderSearchScopeUi();
+    closeSearchModal();
+    monthPickerOpen = false;
+    const mf = document.getElementById('month-filter');
+    if (mf) mf.value = ymOf(new Date());
+    renderMonthNav();
+    if (typeof onGoHome === 'function') onGoHome(); // 페이지별 추가 초기화 (모바일: 날짜 묶음 펼침 상태)
+    handleMonthChange();                            // renderView 포함
+    if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /** 첫 화면은 이번 달. 숨김 month-filter에 'YYYY-MM'을 맞추고 월 이동 막대를 그린다. */
@@ -1025,7 +1084,6 @@
     const monthVal = document.getElementById('month-filter').value;
     if (!monthVal) return;
     drilldownMain = null; // [STEP3B] 달을 바꾸면 드릴다운은 해제한다
-    budgetDrillMain = null;
     drillSub = null;
     const year = parseInt(monthVal.split('-')[0], 10);
     const month = parseInt(monthVal.split('-')[1], 10);
@@ -1133,11 +1191,16 @@
     window.addEventListener('popstate', () => {
       if (pendingModalBack) {
         pendingModalBack = false;
-        // 그 사이 모달이 다시 열렸으면(저장 실패 즉시 재표시) 뒤로가기 기록을 다시 만든다
-        if (isRegisterModalOpen()) pushModalHistory();
+        // 그 사이 모달이 다시 열렸거나(저장 실패 즉시 재표시) 검색 팝업이 남아 있으면 뒤로가기 기록을 다시 만든다
+        if (isRegisterModalOpen() || isSearchModalOpen()) pushModalHistory();
         return;
       }
-      if (isRegisterModalOpen()) closeRegisterModal(true);
+      if (isRegisterModalOpen()) {
+        closeRegisterModal(true);
+        if (isSearchModalOpen()) pushModalHistory(); // 검색 팝업에서 연 수정 팝업이면 다음 뒤로가기는 검색 팝업을 닫는다
+        return;
+      }
+      if (isSearchModalOpen()) closeSearchModal(true);
     });
   }
 
@@ -1436,17 +1499,6 @@
     let currentSwipe = null;
     let startX = 0, startY = 0;
 
-    // [탭] 예산 집행률 / 지출 분석 전환. 데이터는 이미 둘 다 렌더돼 있고 표시만 바꾼다.
-    // 다른 탭으로 옮기면 소분류 보기를 닫아 거래내역을 전체로 되돌린다 (같은 탭 재클릭은 그대로).
-    function setStatsTab(tab) {
-      const prevTab = document.getElementById('tab-btn-analysis').classList.contains('active') ? 'analysis' : 'budget';
-      if (prevTab !== tab) clearAllDrilldowns();
-      document.getElementById('tab-pane-budget').style.display = tab === 'budget' ? 'block' : 'none';
-      document.getElementById('tab-pane-analysis').style.display = tab === 'analysis' ? 'block' : 'none';
-      document.getElementById('tab-btn-budget').classList.toggle('active', tab === 'budget');
-      document.getElementById('tab-btn-analysis').classList.toggle('active', tab === 'analysis');
-    }
-
     function renderView() {
       const list = getFilteredTransactions();
       const exRows = list.filter(t => t.구분 === '지출');
@@ -1466,14 +1518,7 @@
       document.getElementById('m-income-delta').innerHTML = deltaHtml(cur.income, prev.income, false);
       document.getElementById('m-net-delta').innerHTML = deltaHtml(cur.net, prev.net, false);
 
-      // [STEP3B] 예산 집행률
-      document.getElementById('m-budget-head').style.display = budgetDrillMain ? 'flex' : 'none';
       const subLabel = drillSub ? ` › ${drillSub}` : '';
-      document.getElementById('m-budget-title').innerText = budgetDrillMain ? `예산 집행률 — ${budgetDrillMain}${subLabel}` : '';
-      document.getElementById('m-budget-drill-back').style.display = budgetDrillMain ? 'inline-block' : 'none';
-      document.getElementById('m-budget').innerHTML = renderBudgetHtml();
-      bindBudgetDrillClicks('m-budget');
-      bindSubClicks('m-budget');
 
       // [STEP3B] 드릴다운 상태 반영
       document.getElementById('m-chart-title').innerText =
@@ -1506,9 +1551,25 @@
         bindSubClicks('m-ranking');
       }
 
-      const drillKey = isDrillActive() ? `${budgetDrillMain}|${drilldownMain}|${drillSub}` : '';
+      const drillKey = isDrillActive() ? `${drilldownMain}|${drillSub}` : '';
       if (drillKey !== lastDrillKey) { closedDates = new Set(); lastDrillKey = drillKey; }
       renderAccordion(applyDrillToList(list));
+      refreshSearchModal();   // 검색 팝업에서 수정·삭제했으면 결과도 다시 그린다
+      updateHomeBtn();
+    }
+
+    /** 처음 화면이 아니거나(소분류 보기·검색·다른 달) 아래로 내려가 있으면 '처음으로' 버튼을 보인다 */
+    function updateHomeBtn() {
+      const btn = document.getElementById('home-btn');
+      if (btn) btn.classList.toggle('show', !isHomeState() || window.scrollY > 400);
+    }
+    window.addEventListener('scroll', updateHomeBtn, { passive: true });
+
+    /** goHome()이 부른다: 날짜 묶음 펼침 상태도 처음처럼 (오늘 하나만 펼침) */
+    function onGoHome() {
+      openDate = null;
+      closedDates = new Set();
+      lastDrillKey = '';
     }
 
     /** 소분류 줄을 누르면 거래내역을 그 소분류로 거른다 (다시 누르면 해제) */
@@ -1625,7 +1686,7 @@
       }
     }
   </script>
-  <script src="sheets-data.js?v=2c60f186"></script>
+  <script src="sheets-data.js?v=404ba025"></script>
   <script src="sheets-write.js?v=9c950d27"></script>
   <script src="static-adapter.js?v=8ae44d49"></script>
 </body>

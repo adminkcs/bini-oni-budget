@@ -295,7 +295,7 @@ function getDashboardData(includeArchive = false) {
 
   // [PERF] 조회 대상에서 '정기_수입지출_설정_및_휴일기준'을 제외했다.
   //        프런트에서 단 한 곳도 사용하지 않는데 시트 전체를 읽어 내려보내고 있었다.
-  const TARGET_TABS = [SHEET_LOG, SHEET_INCOME, SHEET_CATEGORY, SHEET_BUDGET];
+  const TARGET_TABS = [SHEET_LOG, SHEET_INCOME, SHEET_CATEGORY]; // 예산_설정은 2026-12-11 화면에서 없앴다
 
   if (includeArchive) {
     TARGET_TABS.push('가계부_내역_보관함', '수입_보관함');

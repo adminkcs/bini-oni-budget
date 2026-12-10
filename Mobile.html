@@ -12,10 +12,17 @@
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
     .title { font-size: 18px; font-weight: bold; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
 
-    .tab-bar { display: flex; gap: 6px; background: var(--surface-2); border-radius: 10px; padding: 4px; margin-bottom: 16px; }
-    .tab-btn { flex: 1; border: none; background: transparent; padding: 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); border-radius: 8px; cursor: pointer; }
-    .tab-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
     
+    /* 검색 범위 토글 [이번 달 | 전체] + 검색창 + (전체일 때만) 검색 버튼 */
+    .search-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .search-bar input { flex: 1; min-width: 0; padding: 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+    .scope-toggle { display: flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .scope-btn { border: none; background: var(--surface); padding: 12px 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); cursor: pointer; }
+    .scope-btn.active { background: var(--accent); color: #fff; }
+    /* 처음으로: + 버튼 위. 처음 화면이 아니거나 아래로 내려가 있을 때만 보인다 */
+    .home-btn { position: fixed; right: 20px; bottom: 96px; display: none; align-items: center; gap: 4px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 500; cursor: pointer; }
+    .home-btn.show { display: flex; }
+
     .fab-btn { position: fixed; right: 20px; bottom: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 32px; font-weight: 200; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 500; display:flex; align-items:center; justify-content:center; }
 
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
@@ -58,9 +65,16 @@
   <div id="month-nav" class="month-nav-wrap" style="margin-bottom:12px;"></div>
   <input type="hidden" id="month-filter">
 
-  <!-- [STEP3B] 내용·비고 검색 -->
-  <input type="search" id="search-input" placeholder="내용·비고 검색" oninput="handleSearchInput(this)"
-         style="width:100%; padding:12px; font-size:16px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); margin-bottom:12px;">
+  <!-- 내용·비고 검색: [이번 달]은 아래 목록을 거르고, [전체]는 [검색]을 누르면 전체 기간 결과를 팝업으로 보여 준다 -->
+  <div class="search-bar">
+    <div class="scope-toggle" role="group" aria-label="검색 범위">
+      <button type="button" class="scope-btn active" data-search-scope="month" onclick="setSearchScope('month')">이번 달</button>
+      <button type="button" class="scope-btn" data-search-scope="all" onclick="setSearchScope('all')">전체</button>
+    </div>
+    <input type="search" id="search-input" placeholder="내용·비고 검색" enterkeyhint="search"
+           oninput="handleSearchInput(this)" onkeydown="onSearchKeydown(event)">
+    <button type="button" id="search-all-btn" class="search-go-btn" style="display:none;" onclick="runAllSearch()">검색</button>
+  </div>
 
   <div class="card">
     <div class="summary-box" style="margin-bottom:16px;">
@@ -82,22 +96,9 @@
     </div>
   </div>
 
-  <!-- [STEP3B] 예산 집행률 / 지출 분석 통합 카드 (탭으로 전환) -->
+  <!-- 지출 분석 (예산 집행률 탭은 2026-12-11 없앴다. 복원은 브랜치 archive/budget-feature) -->
   <div class="card">
-    <div class="tab-bar">
-      <button type="button" class="tab-btn active" id="tab-btn-budget" onclick="setStatsTab('budget')">예산 집행률</button>
-      <button type="button" class="tab-btn" id="tab-btn-analysis" onclick="setStatsTab('analysis')">지출 분석</button>
-    </div>
-
-    <div id="tab-pane-budget">
-      <div class="title" id="m-budget-head" style="margin-bottom:14px; display:none;">
-        <span id="m-budget-title"></span>
-        <button type="button" id="m-budget-drill-back" class="drill-back" onclick="clearBudgetDrilldown()">← 대분류로</button>
-      </div>
-      <div id="m-budget"></div>
-    </div>
-
-    <div id="tab-pane-analysis" style="display:none;">
+    <div id="tab-pane-analysis">
       <div class="title" style="margin-bottom:14px;">
         <span id="m-chart-title">지출 분석</span>
         <button type="button" id="m-drill-back" class="drill-back" onclick="clearDrilldown()">← 대분류로</button>
@@ -109,6 +110,7 @@
   <div class="title" style="padding: 0 4px; margin-top:24px;">거래내역</div>
   <div id="m-accordion"></div>
 
+  <button type="button" id="home-btn" class="home-btn" onclick="goHome()" aria-label="처음 화면으로">⟲ 처음으로</button>
   <button class="fab-btn" onclick="openRegisterModal()">+</button>
 
   <input type="hidden" id="start-date"><input type="hidden" id="end-date">
@@ -129,17 +131,6 @@
     let currentSwipe = null;
     let startX = 0, startY = 0;
 
-    // [탭] 예산 집행률 / 지출 분석 전환. 데이터는 이미 둘 다 렌더돼 있고 표시만 바꾼다.
-    // 다른 탭으로 옮기면 소분류 보기를 닫아 거래내역을 전체로 되돌린다 (같은 탭 재클릭은 그대로).
-    function setStatsTab(tab) {
-      const prevTab = document.getElementById('tab-btn-analysis').classList.contains('active') ? 'analysis' : 'budget';
-      if (prevTab !== tab) clearAllDrilldowns();
-      document.getElementById('tab-pane-budget').style.display = tab === 'budget' ? 'block' : 'none';
-      document.getElementById('tab-pane-analysis').style.display = tab === 'analysis' ? 'block' : 'none';
-      document.getElementById('tab-btn-budget').classList.toggle('active', tab === 'budget');
-      document.getElementById('tab-btn-analysis').classList.toggle('active', tab === 'analysis');
-    }
-
     function renderView() {
       const list = getFilteredTransactions();
       const exRows = list.filter(t => t.구분 === '지출');
@@ -159,14 +150,7 @@
       document.getElementById('m-income-delta').innerHTML = deltaHtml(cur.income, prev.income, false);
       document.getElementById('m-net-delta').innerHTML = deltaHtml(cur.net, prev.net, false);
 
-      // [STEP3B] 예산 집행률
-      document.getElementById('m-budget-head').style.display = budgetDrillMain ? 'flex' : 'none';
       const subLabel = drillSub ? ` › ${drillSub}` : '';
-      document.getElementById('m-budget-title').innerText = budgetDrillMain ? `예산 집행률 — ${budgetDrillMain}${subLabel}` : '';
-      document.getElementById('m-budget-drill-back').style.display = budgetDrillMain ? 'inline-block' : 'none';
-      document.getElementById('m-budget').innerHTML = renderBudgetHtml();
-      bindBudgetDrillClicks('m-budget');
-      bindSubClicks('m-budget');
 
       // [STEP3B] 드릴다운 상태 반영
       document.getElementById('m-chart-title').innerText =
@@ -199,9 +183,25 @@
         bindSubClicks('m-ranking');
       }
 
-      const drillKey = isDrillActive() ? `${budgetDrillMain}|${drilldownMain}|${drillSub}` : '';
+      const drillKey = isDrillActive() ? `${drilldownMain}|${drillSub}` : '';
       if (drillKey !== lastDrillKey) { closedDates = new Set(); lastDrillKey = drillKey; }
       renderAccordion(applyDrillToList(list));
+      refreshSearchModal();   // 검색 팝업에서 수정·삭제했으면 결과도 다시 그린다
+      updateHomeBtn();
+    }
+
+    /** 처음 화면이 아니거나(소분류 보기·검색·다른 달) 아래로 내려가 있으면 '처음으로' 버튼을 보인다 */
+    function updateHomeBtn() {
+      const btn = document.getElementById('home-btn');
+      if (btn) btn.classList.toggle('show', !isHomeState() || window.scrollY > 400);
+    }
+    window.addEventListener('scroll', updateHomeBtn, { passive: true });
+
+    /** goHome()이 부른다: 날짜 묶음 펼침 상태도 처음처럼 (오늘 하나만 펼침) */
+    function onGoHome() {
+      openDate = null;
+      closedDates = new Set();
+      lastDrillKey = '';
     }
 
     /** 소분류 줄을 누르면 거래내역을 그 소분류로 거른다 (다시 누르면 해제) */

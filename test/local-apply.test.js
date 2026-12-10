@@ -4,7 +4,7 @@ const r = runner();
 
 function ctxWith(rows) {
   const ctx = loadCommon({ elements: { 'month-filter': '2026-09', 'start-date': '2026-09-01', 'end-date': '2026-09-30' } });
-  setState(ctx, { rawData: { '분류_설정': [], '예산_설정': [] }, allTransactions: rows });
+  setState(ctx, { rawData: { '분류_설정': [] }, allTransactions: rows });
   return ctx;
 }
 const tx = (id, 날짜, 대분류, 소분류, 금액, 결제수단 = '카드', 내용 = '', 구분 = 금액 < 0 ? '지출' : '수입') =>

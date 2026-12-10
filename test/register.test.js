@@ -21,7 +21,7 @@ function setup(txns = []) {
   });
   ctx.google = { script: { run: runner(null, null) } };
   ctx.setTimeout = () => 0; ctx.clearTimeout = () => {}; // 토스트 타이머
-  setState(ctx, { rawData: { '분류_설정': CATS, '예산_설정': [] }, allTransactions: txns });
+  setState(ctx, { rawData: { '분류_설정': CATS }, allTransactions: txns });
   evalIn(ctx, 'buildFormOptions(); buildFilterOptions();');
   const el = id => ctx.document.getElementById(id);
   return { ctx, calls, el };

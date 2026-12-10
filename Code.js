@@ -13,7 +13,6 @@ var SHEET_REGULAR = "정기_수입지출_설정_및_휴일기준";
 var SHEET_CATEGORY = "분류_설정";
 
 var SHEET_RUNLOG = "실행로그";
-var SHEET_BUDGET = "예산_설정";   // [STEP3B] 년월(비우면 매달) / 대분류 / 예산액
 
 var NOTE_PREFIX_EXPENSE = "정기지출 자동입력";
 var NOTE_PREFIX_INCOME = "정기수입 자동입력";
@@ -1024,7 +1023,6 @@ function onOpen() {
       .addItem('자동 실행 다시 설치 (권한 오류 메일이 올 때)', 'installTriggers')
       .addItem('삭제한 지 ' + PURGE_AFTER_DAYS + '일 지난 행 완전히 지우기', 'purgeDeletedRows')
       .addItem('내역을 날짜순으로 정렬 (아무도 입력하지 않을 때만)', 'sortLogSheetByDate')
-      .addItem('예산 시트 만들기 (없을 때만)', 'ensureBudgetSheet')
       .addSeparator()
       .addItem('[주의] 작년 이전 내역을 보관함으로 옮기기', 'archiveOldTransactions'))
     .addSubMenu(ui.createMenu('예전 1회성 작업 (이미 했으면 안 해도 됨)')
@@ -1305,66 +1303,6 @@ function ensureTxnColumnFormats(sheet) {
   if (sheet.getMaxColumns() >= COL.UPDATED_AT) {
     sheet.getRange(2, COL.CREATED_AT, maxRows - 1, 2).setNumberFormat("yyyy-MM-dd HH:mm:ss");
   }
-}
-
-/**
- * ==============================================================================
- * ★ [STEP3B] 예산 시트 생성/점검
- * '예산_설정' 시트를 만들고 헤더와 설명을 세팅한다. 이미 있으면 건드리지 않는다.
- *   년월: 비우면 매달 쓰는 기본 예산. "2026-09"처럼 적으면 그 달에만 적용
- *   대분류: '분류_설정'의 대분류명과 정확히 일치해야 매칭된다
- *   예산액: 양수로 입력 (지출 예산)
- * ==============================================================================
- */
-function ensureBudgetSheet() {
-  var ui = null;
-  try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; }
-
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(SHEET_BUDGET);
-  var created = false;
-
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_BUDGET);
-    created = true;
-  }
-
-  // 헤더가 비어 있을 때만 세팅 (기존 데이터 보호)
-  if (String(sheet.getRange(1, 1).getValue()).trim() === "") {
-    sheet.getRange(1, 1, 1, 3).setValues([["년월", "대분류", "예산액"]]);
-    sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, 3).setFontWeight("bold");
-    sheet.setColumnWidth(1, 100);
-    sheet.setColumnWidth(2, 160);
-    sheet.setColumnWidth(3, 120);
-    sheet.getRange("C2:C").setNumberFormat("#,##0");
-  }
-
-  // 대분류 칸에는 드롭다운을 걸지 않는다. 목록이 만든 시점에 고정돼 분류_설정을 바꾸면
-  // 옛 이름만 남고 정상 값에도 '잘못됨' 표시가 붙었다(2026-10-06 사용자 요청으로 제거).
-
-  var msg = (created ? "'" + SHEET_BUDGET + "' 시트를 만들었습니다.\n\n" : "'" + SHEET_BUDGET + "' 시트가 이미 있습니다.\n\n") +
-    "입력 예시\n" +
-    "  년월      대분류        예산액\n" +
-    "  (비움)    생활          600000\n" +
-    "  (비움)    주거          800000\n\n" +
-    "· 년월을 비워 두면 매달 같은 예산을 씁니다. 보통은 이렇게 한 세트만 둡니다.\n" +
-    "· 특정 달만 다르게 하려면 년월에 'YYYY-MM'을 적은 행을 추가합니다.\n" +
-    "· 대분류는 분류_설정의 이름과 정확히 같게 입력합니다.\n" +
-    "· 예산액은 양수로 입력합니다.\n" +
-    "· 입력 후 대시보드를 새로고침하면 집행률이 표시됩니다.";
-  Logger.log("[예산 시트] " + msg);
-  if (ui) ui.alert("예산 시트", msg, ui.ButtonSet.OK);
-  sheet.activate();
-}
-
-/**
- * 예산 매월 복사는 없앴다(2026-11-13). 예산_설정에서 년월을 비운 행 한 세트를 매달 쓰므로
- * 지난달 행을 복사할 필요가 없다. installTriggers를 다시 실행하기 전까지 남아 있는 옛 매월 1일
- * 트리거가 '함수 없음' 오류 메일을 보내지 않도록 이름만 남겨 둔다.
- */
-function copyBudgetToNewMonth() {
-  Logger.log("[예산] 매월 복사는 더 이상 하지 않습니다. 자동 실행 다시 설치(installTriggers)로 옛 트리거를 정리하세요.");
 }
 
 /**

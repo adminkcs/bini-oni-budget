@@ -50,11 +50,6 @@
     .card-head { font-weight: bold; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
     .drill-back { display: none; font-size: 12px; padding: 6px 12px; cursor: pointer; }
 
-    /* 예산 집행률 소분류 행 (Common.html renderBudgetHtml) — 대분류 진행바와 같은 크기 */
-    .rank-row { margin-bottom: 14px; }
-    .rank-header { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
-    .rank-bg { background: var(--surface-2); height: 9px; border-radius: 5px; overflow: hidden; }
-    .rank-fill { height: 100%; transition: width .3s; }
   </style>
 </head>
 <body>
@@ -103,15 +98,6 @@
         <div class="scorecard-number" id="sc-count">0</div>
         <div style="color:var(--text-dim); font-size:12px;" id="sc-count-sub"></div>
       </div>
-    </div>
-
-    <!-- [STEP3B] 예산 집행률 -->
-    <div class="card">
-      <div class="card-head">
-        <span id="budget-title">예산 집행률</span>
-        <button type="button" id="budget-drill-back" class="drill-back" onclick="clearBudgetDrilldown()">← 대분류로</button>
-      </div>
-      <div id="budget-area"></div>
     </div>
 
     <div class="card">
@@ -247,7 +233,6 @@
       searchKeyword = '';
       const si = document.getElementById('search-input');
       if (si) si.value = '';
-      budgetDrillMain = null;
       clearDrilldown();      // renderView 포함
       refreshMsFilters();
     }
@@ -276,13 +261,6 @@
       document.getElementById('sc-count-sub').innerText =
         (isFiltered() ? '필터 적용됨' : '전체');
 
-      // [STEP3B] 예산 집행률
-      document.getElementById('budget-title').innerText =
-        budgetDrillMain ? `예산 집행률 — ${budgetDrillMain} (소분류)` : '예산 집행률';
-      document.getElementById('budget-drill-back').style.display = budgetDrillMain ? 'inline-block' : 'none';
-      document.getElementById('budget-area').innerHTML = renderBudgetHtml();
-      bindBudgetDrillClicks('budget-area');
-
       // 드릴다운 상태 반영
       document.getElementById('chart-title').innerText =
         drilldownMain ? `지출 분석 — ${drilldownMain} (소분류)` : '지출 분석 (대분류)';
@@ -290,7 +268,7 @@
 
       renderChart(expenses);
       const cmp = makeTxnDateComparator(formatDate(new Date()));
-      renderTable(applyBudgetDrillToList(filtered).slice().sort((a, b) => cmp(a.날짜, b.날짜)));
+      renderTable(filtered.slice().sort((a, b) => cmp(a.날짜, b.날짜)));
     }
 
     function isFiltered() {
