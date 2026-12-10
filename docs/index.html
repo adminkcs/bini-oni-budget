@@ -29,7 +29,6 @@
     .scope-toggle { display: flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .scope-btn { border: none; background: var(--surface); padding: 12px 10px; font-size: 14px; font-weight: 700; color: var(--text-dim); cursor: pointer; }
     .scope-btn.active { background: var(--accent); color: #fff; }
-    /* 처음으로: + 버튼 위. 처음 화면이 아니거나 아래로 내려가 있을 때만 보인다 */
 
     .fab-btn { position: fixed; right: 20px; bottom: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 32px; font-weight: 200; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 500; display:flex; align-items:center; justify-content:center; }
 
@@ -112,7 +111,7 @@
         <span id="m-chart-title">지출 분석</span>
         <span class="title-btns">
           <button type="button" id="m-drill-back" class="drill-back" onclick="clearDrilldown()">← 대분류로</button>
-          <!-- 처음으로 (카드 안): 처음 화면이 아닐 때만 보인다. 화면 아래쪽 떠 있는 버튼과 같은 동작 -->
+          <!-- 처음으로 (카드 안): 처음 화면이 아닐 때만 보인다 (@51부터 떠 있는 버튼 대신) -->
           <button type="button" id="m-card-home" class="drill-back" onclick="goHome()">⟲ 처음으로</button>
         </span>
       </div>
