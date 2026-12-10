@@ -136,6 +136,38 @@ console.log('\n=== 수입은 수입 시트로, 지출과 별도 판정 ===');
   r.check('수입은 양수', rowsOf(sheets['수입'], 'R6')[0][5], 4980000);
 }
 
+console.log('\n=== 월초 트리거가 못 돈 달: 일간 실행 후 월 중간에 이번 달 입력 메뉴(2번 눌러도 중복 없음) ===');
+{
+  const { ctx, sheets } = setup([
+    ['R1', '휴대폰요금', '지출', '통신', '10', -35500, '카드'],
+    ['R2', '학원비', '지출', '통신', '5, 15, 25', -100000, '이체'],
+    ['R3', '주간 용돈', '지출', '통신', '매주 월요일', -10000, '현금']
+  ]);
+  runDay(ctx, '2026-12-10');                 // 12-10 일간 실행으로 R1만 들어간 상태
+  r.check('일간 실행: R1 1건', rowsOf(sheets['가계부_내역'], 'R1').length, 1);
+  const [y, m] = [2026, 12];
+  ctx.getTodayInfo = () => ctx.buildDayInfo('2026-12-11', lastDay(y, m));
+  const res1 = ctx.insertRegularExpensesForMonth();
+  r.check('월간: R1은 그대로 1건', rowsOf(sheets['가계부_내역'], 'R1').length, 1);
+  r.check('월간: R2 지난날·남은날 모두 3건', datesOf(sheets['가계부_내역'], 'R2'), '2026-12-05,2026-12-15,2026-12-25');
+  r.check('월간: R3 12월 월요일 4번(7·14·21·28일)', datesOf(sheets['가계부_내역'], 'R3'), '2026-12-07,2026-12-14,2026-12-21,2026-12-28');
+  r.check('결과 반환 ok', res1 && res1.ok, true);
+  const before = sheets['가계부_내역'].data.length;
+  const res2 = ctx.insertRegularExpensesForMonth();
+  r.check('두 번째 실행은 추가 0행', sheets['가계부_내역'].data.length, before);
+  r.check('두 번째 결과 메시지에 추가 0건', /일괄 추가 0건/.test(res2.message), true);
+}
+
+console.log('\n=== 메뉴 함수: 알림창 없이(트리거 환경) 결과만 돌려줌 ===');
+{
+  const { ctx, sheets } = setup([['R1', '휴대폰요금', '지출', '통신', '15', -35500, '카드']]);
+  ctx.SpreadsheetApp.getUi = () => { throw new Error('no ui'); };
+  ctx.getTodayInfo = () => ctx.buildDayInfo('2026-12-11', 31);
+  const res = ctx.insertRegularExpensesForMonthNow();
+  r.check('메뉴 함수 결과 ok', res && res.ok, true);
+  r.check('메뉴 함수로 1건 등록', rowsOf(sheets['가계부_내역'], 'R1').length, 1);
+}
+
 console.log('\n=== 보조 함수 ===');
 r.check('비고에서 ID 추출(메모 포함)', ctx2().regularIdFromNote('정기지출 자동입력#ab12 메모'), 'ab12');
 r.check('지정일 "5, 15, 25" → 3일', ctx2().scheduledDaysInMonth('5, 15, 25', 31), 3);

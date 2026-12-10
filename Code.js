@@ -671,7 +671,7 @@ function insertRegularExpensesForMonth() {
 
     if (!regularSheet || !categorySheet || !logSheet || !incomeSheet) {
       Logger.log("[오류] 필수 시트를 찾을 수 없어 스크립트를 종료합니다.");
-      return;
+      return { ok: false, message: "필수 시트(정기 설정·분류·가계부_내역·수입)를 찾을 수 없습니다." };
     }
 
     var today = getTodayInfo();
@@ -759,13 +759,35 @@ function insertRegularExpensesForMonth() {
                   "건, 금액오류 건너뜀 " + skippedAmt + "건";
     Logger.log("[정기입력-월간] " + summary);
     logRun("insertRegularExpensesForMonth", "성공", added, summary);
+    return { ok: true, message: summary };
 
   } catch (err) {
-    logRun("insertRegularExpensesForMonth", "실패", 0, err && err.message ? err.message : String(err));
+    var errMsg = err && err.message ? err.message : String(err);
+    logRun("insertRegularExpensesForMonth", "실패", 0, errMsg);
     notifyFailure("insertRegularExpensesForMonth", err);
+    return { ok: false, message: errMsg };
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * [가계부 도구 > 이번 달 정기 항목 지금 입력하기] 메뉴.
+ * insertRegularExpensesForMonth를 그대로 돌리고 결과를 알림창으로 보여 준다.
+ * 이미 들어간 항목(같은 날짜·같은 정기 항목 ID 또는 이름, 그 달 지정 횟수 채움)은 건너뛰므로
+ * 몇 번 눌러도, 매일·매월 트리거와 겹쳐도 중복되지 않는다.
+ */
+function insertRegularExpensesForMonthNow() {
+  var ui = null;
+  try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; }
+  var result = insertRegularExpensesForMonth();
+  if (!ui) return result;
+  if (!result) {
+    ui.alert("잠시 후 다시", "다른 작업이 실행 중이어서 입력하지 않았습니다. 잠시 뒤 다시 눌러 주세요.", ui.ButtonSet.OK);
+  } else {
+    ui.alert(result.ok ? "이번 달 정기 항목 입력 완료" : "입력 실패", result.message, ui.ButtonSet.OK);
+  }
+  return result;
 }
 
 /**
@@ -991,7 +1013,7 @@ function onOpen() {
   var ui = SpreadsheetApp.getUi();
   ui.createMenu('가계부 도구')
     .addItem('지금 백업하기 (권한 다시 승인도 여기서)', 'backupNow')
-    .addItem('오늘 정기 항목 지금 입력하기', 'insertRegularExpenses')
+    .addItem('이번 달 정기 항목 지금 입력하기 (이미 들어간 것은 건너뜀)', 'insertRegularExpensesForMonthNow')
     .addSeparator()
     .addSubMenu(ui.createMenu('점검')
       .addItem('설정값(스크립트 속성) 확인', 'setupScriptProperties')
