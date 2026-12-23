@@ -153,6 +153,15 @@
           <button type="button" class="seg-btn" data-type="수입" onclick="setRegType('수입')">수입</button>
         </div>
       </div>
+      <!-- 붙여넣기·음성 입력: 아래 항목을 채워 주기만 하고 저장은 하지 않는다 -->
+      <div class="smart-wrap" id="smart-wrap">
+        <textarea id="reg-smart" rows="2" placeholder="붙여넣거나 말하기 (예: 점심 김밥 8천원)" onpaste="onSmartPaste()"></textarea>
+        <div class="smart-actions">
+          <button type="button" class="smart-btn" id="reg-mic" onclick="toggleVoiceInput()" style="display:none;">🎤 말하기</button>
+          <button type="button" class="smart-btn" onclick="applySmartInput()">채우기</button>
+        </div>
+        <div class="smart-status" id="reg-smart-status"></div>
+      </div>
       <div class="quick-add-wrap" id="quick-add-wrap" style="display:none;">
         <div class="quick-add-label">자주 쓰는 항목</div>
         <div class="quick-add-chips" id="quick-add-chips"></div>
@@ -259,6 +268,14 @@
   .seg-btn.active { background: var(--accent); color: #fff; }
   .seg-btn:disabled { cursor: not-allowed; opacity: 0.55; }
   #reg-error { color: var(--danger); font-size: 13px; min-height: 16px; margin-top: 4px; }
+  .smart-wrap { display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .smart-wrap textarea { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; font-family: inherit; }
+  .smart-actions { display: flex; gap: 8px; }
+  .smart-btn { flex: 1; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .smart-btn.listening { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .smart-status { font-size: 13px; color: var(--text-dim); font-weight: 600; white-space: pre-line; line-height: 1.5; }
+  .smart-status:empty { display: none; }
+  .form-group select.need-check { border-color: #E8890C; background: #FFF7E6; }
   .quick-add-wrap { display: flex; flex-direction: column; gap: 6px; }
   .quick-add-label { font-size: 12px; font-weight: 600; color: var(--text-dim); }
   .quick-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1237,6 +1254,7 @@
     document.querySelectorAll('#reg-type-toggle .seg-btn').forEach(b => b.disabled = false);
     document.getElementById('reg-type-lock').style.display = 'none';
     document.getElementById('reg-error').innerText = '';
+    resetSmartInput(true);
     document.getElementById('reg-date').value = formatDate(new Date());
     document.getElementById('reg-content').value = '';
     document.getElementById('reg-amount').value = '';
@@ -1262,6 +1280,7 @@
     document.getElementById('register-modal-title').innerText = '거래 수정';
     document.getElementById('reg-save-btn').innerText = '수정 저장';
     document.getElementById('reg-error').innerText = '';
+    resetSmartInput(false);
     setRegType(txn.구분);
     document.querySelectorAll('#reg-type-toggle .seg-btn').forEach(b => b.disabled = true);
     document.getElementById('reg-type-lock').style.display = 'inline';
@@ -1295,6 +1314,7 @@
 
   /** fromHistory: 뒤로가기로 닫힌 경우(이미 기록이 빠졌으므로 history.back()을 또 부르지 않는다) */
   function closeRegisterModal(fromHistory) {
+    stopVoiceInput(true);
     document.getElementById('register-modal').classList.remove('open');
     if (fromHistory !== true && MODAL_HISTORY) {
       try { if (history.state && history.state.bobModal) { pendingModalBack = true; history.back(); } } catch (e) {}
@@ -1321,6 +1341,7 @@
   }
 
   function onRegSubCatChange() {
+    document.getElementById('reg-sub-cat').className = '';
     const subCat = document.getElementById('reg-sub-cat').value;
     if (subCatToMainCat[subCat]) document.getElementById('reg-main-cat').value = subCatToMainCat[subCat];
     const descEl = document.getElementById('reg-sub-cat-desc');
@@ -1416,6 +1437,247 @@
         })
         .saveTransaction(payload);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 붙여넣기·음성 입력 — 글 한 건에서 날짜·금액·내용·결제수단을 뽑아 등록 화면을 채운다.
+  //   분석은 기기 안에서 규칙으로만 한다. 저장은 하지 않는다(사용자가 확인하고 저장).
+  //   음성은 브라우저 음성 인식을 쓴다(지원하지 않으면 버튼을 숨기고 키보드 마이크를 쓴다).
+  // ---------------------------------------------------------------------------
+  const KO_DIGITS = { 영:0, 공:0, 일:1, 이:2, 삼:3, 사:4, 오:5, 육:6, 칠:7, 팔:8, 구:9 };
+  const KO_SMALL_UNITS = { 십:10, 백:100, 천:1000 };
+
+  /** "8,000" "1만2천" "삼만 오천" "1.5만" → 숫자. 읽을 수 없으면 0 */
+  function koreanNumber(str) {
+    const tokens = String(str).replace(/[,\s]/g, '').match(/\d+(?:\.\d+)?|[^\d]/g) || [];
+    let total = 0, section = 0, num = 0;
+    for (const t of tokens) {
+      if (/^\d/.test(t)) num = Number(t);
+      else if (KO_DIGITS[t] !== undefined) num = KO_DIGITS[t];
+      else if (KO_SMALL_UNITS[t]) { section += (num || 1) * KO_SMALL_UNITS[t]; num = 0; }
+      else if (t === '만' || t === '억') { total += ((section + num) || 1) * (t === '만' ? 10000 : 100000000); section = 0; num = 0; }
+      else return 0;
+    }
+    return Math.round(total + section + num);
+  }
+
+  /** 금액을 찾아 { amount, rest } — rest는 금액 표현을 지운 나머지 글 */
+  function extractAmount(text) {
+    const patterns = [
+      // 숫자 또는 한글 수사 + 원 ("8,000원", "팔천 원")
+      /(^|[^가-힣\d,.])((?:\d[\d,.]*|[일이삼사오육칠팔구십백천만억])(?:[\d,.일이삼사오육칠팔구십백천만억]|\s(?=[\d일이삼사오육칠팔구십백천만억]))*)\s*원/,
+      // 원 없이 단위만 ("8천", "1만2천")
+      /(^|[^\d,.])(\d[\d,.]*\s*[만천](?:\s*\d*\s*[천백])*)(?![가-힣])/,
+      // 쉼표 숫자
+      /(^|[^\d,.])(\d{1,3}(?:,\d{3})+)(?![\d,])/,
+      // 맨 숫자(세 자리 이상)
+      /(^|\s)(\d{3,9})(?=\s|$)/
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (!m) continue;
+      const amount = koreanNumber(m[2]);
+      if (amount > 0) return { amount: amount, rest: text.replace(m[0], m[1] + ' ') };
+    }
+    return { amount: 0, rest: text };
+  }
+
+  /** 날짜를 찾아 { date: 'yyyy-MM-dd' | '', rest }. 연도가 없는 미래 날짜는 작년으로 본다 */
+  function extractDate(text, today) {
+    const make = (y, m, d) => {
+      const dt = new Date(y, m - 1, d);
+      return (dt.getMonth() === m - 1 && dt.getDate() === d) ? dt : null;
+    };
+    const daysBefore = n => new Date(today.getFullYear(), today.getMonth(), today.getDate() - n);
+    const noYear = (m, d) => {
+      const dt = make(today.getFullYear(), m, d);
+      return dt && dt > daysBefore(-1) ? make(today.getFullYear() - 1, m, d) : dt;
+    };
+    const rules = [
+      [/(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})/, m => make(+m[1], +m[2], +m[3])],
+      [/(\d{1,2})월\s*(\d{1,2})일/, m => noYear(+m[1], +m[2])],
+      [/(?:^|\s)(\d{1,2})\/(\d{1,2})(?!\d)/, m => noYear(+m[1], +m[2])],
+      [/그저께|그제/, () => daysBefore(2)],
+      [/어제/, () => daysBefore(1)],
+      [/오늘/, () => daysBefore(0)]
+    ];
+    for (const [re, toDate] of rules) {
+      const m = text.match(re);
+      const dt = m && toDate(m);
+      if (dt) return { date: formatDate(dt), rest: text.replace(m[0], ' ') };
+    }
+    return { date: '', rest: text };
+  }
+
+  function parseEntryText(text, today, payments) {
+    let s = String(text || '').replace(/\[[^\]]*발신\]/g, ' ');
+    const canceled = /승인\s*취소|결제\s*취소|취소\s*승인/.test(s);
+    const type = /입금|월급|급여|수입/.test(s) ? '수입' : '지출';
+
+    // 누적·잔액 금액, 시각, 가린 이름, 가린 카드번호는 먼저 지운다
+    s = s.replace(/(누적|잔액|잔여|한도)[^\d\n]*[\d,]+\s*원?/g, ' ')
+         .replace(/\d{1,2}:\d{2}(:\d{2})?/g, ' ')
+         .replace(/[가-힣]\*+[가-힣]*(\s*님)?/g, ' ')
+         .replace(/\([\d*]{3,}\)/g, ' ');
+
+    const d = extractDate(s, today);
+    s = d.rest;
+
+    // 결제수단: 내역에 있는 이름 → 흔한 표현 순서
+    let payment = '';
+    const known = (payments || []).slice().sort((a, b) => b.length - a.length)
+      .find(p => p.length >= 2 && s.indexOf(p) !== -1);
+    if (known) { payment = known; s = s.split(known).join(' '); }
+    const card = s.match(/[A-Za-z가-힣]{0,6}(체크)?카드\s*(\(?\d[\d*]{3}\)?)?/);
+    if (!payment) {
+      if (/현금/.test(s)) payment = '현금';
+      else if (/계좌\s*이체|이체/.test(s)) payment = '계좌이체';
+      else if (/체크/.test(s)) payment = '체크카드';
+      else if (card) payment = DEFAULT_EXPENSE_PAYMENT;
+    }
+    if (card) s = s.replace(card[0], ' ');
+
+    const a = extractAmount(s);
+    const content = a.rest
+      .replace(/현금|계좌\s*이체|이체|체크|신용|일시불|\d+\s*개월|할부|승인|결제|사용|입금|출금|지출|수입/g, ' ')
+      .replace(/(^|\s)(으로|로|에서|에|을|를|원|했어|했음|썼어)(?=\s|$)/g, ' ')
+      .replace(/(^|\s)[^A-Za-z가-힣\d]+(?=\s|$)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return { 구분: type, 날짜: d.date, 금액: a.amount, 내용: content, 결제수단: payment, 취소: canceled };
+  }
+
+  /** 소분류 추정: 과거 내역의 내용 → 소분류 이름 → 소분류 설명. 없으면 '' */
+  function guessSubCat(content, type) {
+    const squash = v => String(v || '').replace(/\s+/g, '').toLowerCase();
+    const key = squash(content);
+    if (!key) return '';
+    const words = content.split(/\s+/).filter(w => w.length >= 2).map(squash);
+    const available = [];
+    (type === '수입' ? ['수입'] : expenseMainCats).forEach(m => (categoryMap[m] || []).forEach(s => available.push(s)));
+
+    let best = null;
+    allTransactions.forEach(t => {
+      if (t.구분 !== type || available.indexOf(t.소분류) === -1) return;
+      const past = squash(t.내용);
+      if (past.length < 2) return;
+      let score = 0;
+      if (past === key) score = 3;
+      else if (key.indexOf(past) !== -1 || past.indexOf(key) !== -1) score = 2;
+      else if (words.some(w => past.indexOf(w) !== -1)) score = 1;
+      if (!score) return;
+      if (!best || score > best.score || (score === best.score && String(t.날짜) > String(best.date))) {
+        best = { score: score, date: t.날짜, sub: t.소분류 };
+      }
+    });
+    if (best) return best.sub;
+
+    return available.find(s => key.indexOf(squash(s)) !== -1) ||
+           available.find(s => words.some(w => squash(subCatDescMap[s]).indexOf(w) !== -1)) || '';
+  }
+
+  function setSmartStatus(msg) { document.getElementById('reg-smart-status').innerText = msg; }
+
+  function resetSmartInput(show) {
+    stopVoiceInput(true);
+    document.getElementById('smart-wrap').style.display = show ? 'flex' : 'none';
+    document.getElementById('reg-smart').value = '';
+    setSmartStatus('');
+    document.getElementById('reg-mic').style.display = speechRecognitionClass() ? '' : 'none';
+  }
+
+  function onSmartPaste() { setTimeout(applySmartInput, 0); } // 붙여넣은 값이 들어간 뒤에 읽는다
+
+  function applySmartInput() {
+    if (editingTxn) return;
+    const text = document.getElementById('reg-smart').value.trim();
+    if (!text) { setSmartStatus('붙여넣거나 말한 뒤 눌러 주세요.'); return; }
+    const p = parseEntryText(text, new Date(), paymentOptions);
+    if (p.취소) { setSmartStatus('취소 문자로 보여 채우지 않았습니다.'); return; }
+    if (!p.금액 && !p.내용) { setSmartStatus('읽을 수 있는 내용이 없습니다.'); return; }
+
+    setRegType(p.구분); // 소분류·결제수단을 기본값으로 되돌린 뒤 채운다
+    document.getElementById('reg-date').value = p.날짜 || formatDate(new Date());
+    document.getElementById('reg-content').value = p.내용;
+    document.getElementById('reg-amount').value = p.금액 || '';
+    if (p.결제수단) {
+      const paySel = document.getElementById('reg-payment');
+      if (Array.from(paySel.options).some(o => o.value === p.결제수단)) paySel.value = p.결제수단;
+      else { paySel.value = '__etc__'; document.getElementById('reg-payment-etc').value = p.결제수단; }
+      onRegPaymentChange();
+    }
+    const sub = guessSubCat(p.내용, p.구분);
+    if (sub) {
+      document.getElementById('reg-sub-cat').value = sub;
+      onRegSubCatChange();
+    } else {
+      document.getElementById('reg-sub-cat').className = 'need-check';
+    }
+    const missing = [];
+    if (!p.금액) missing.push('금액');
+    if (!sub) missing.push('소분류');
+    // 휴대폰에서는 아래 항목이 화면 밖이라, 채운 값을 입력 칸 바로 아래에 한 줄로 보여 준다
+    const paySel = document.getElementById('reg-payment');
+    const summary = [
+      document.getElementById('reg-date').value.slice(5).replace('-', '/'),
+      p.내용 || '(내용 없음)',
+      p.금액 ? formatWon(p.금액) : '금액 ?',
+      paySel.value === '__etc__' ? document.getElementById('reg-payment-etc').value : paySel.value,
+      sub || '소분류 ?'
+    ].join(' · ');
+    setSmartStatus(summary + '\n' + (missing.length ? missing.join('·') + '은(는) 직접 확인해 주세요.' : '확인 후 저장해 주세요.'));
+  }
+
+  let voiceRec = null;
+
+  function speechRecognitionClass() {
+    return (typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
+  }
+
+  function setMicListening(on) {
+    const btn = document.getElementById('reg-mic');
+    btn.className = 'smart-btn' + (on ? ' listening' : '');
+    btn.innerText = on ? '■ 그만 듣기' : '🎤 말하기';
+  }
+
+  function toggleVoiceInput() {
+    if (voiceRec) { stopVoiceInput(false); return; }
+    const Rec = speechRecognitionClass();
+    if (!Rec) return;
+    const rec = new Rec();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    let heard = '', failed = '';
+    rec.onresult = ev => {
+      if (voiceRec !== rec) return;
+      heard = Array.from(ev.results).map(r => r[0].transcript).join('').trim();
+      document.getElementById('reg-smart').value = heard;
+    };
+    rec.onerror = ev => {
+      failed = ev.error === 'no-speech' ? '말소리가 들리지 않았습니다.'
+        : ev.error === 'not-allowed' ? '마이크 권한이 필요합니다. 키보드의 마이크를 써도 됩니다.'
+        : '이 화면에서는 음성 인식을 쓸 수 없습니다. 키보드의 마이크를 써 주세요.';
+    };
+    rec.onend = () => {
+      if (voiceRec !== rec) return; // 모달을 닫으며 버린 인식
+      voiceRec = null;
+      setMicListening(false);
+      if (heard) applySmartInput();
+      else setSmartStatus(failed);
+    };
+    try { rec.start(); } catch (e) { setSmartStatus('음성 인식을 시작하지 못했습니다.'); return; }
+    voiceRec = rec;
+    setMicListening(true);
+    setSmartStatus('듣고 있습니다…');
+  }
+
+  /** discard: 들은 내용을 버린다(모달 닫기). 아니면 지금까지 들은 것으로 채운다 */
+  function stopVoiceInput(discard) {
+    const rec = voiceRec;
+    if (!rec) return;
+    if (discard) { voiceRec = null; setMicListening(false); rec.abort(); }
+    else rec.stop();
   }
 
   /**
