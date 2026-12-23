@@ -1509,8 +1509,19 @@
     return { date: '', rest: text };
   }
 
+  /** "비고는 광명시장"처럼 비고·메모라고 말한 뒤의 글(그 줄 끝까지)을 떼어낸다 */
+  function extractNote(text) {
+    const m = text.match(/(^|\s)(?:비고|메모)(?:\s*란)?(?:\s*(?:에는|에|은|는))?(?=[\s:])[\s:]*(.+)/);
+    if (!m) return { note: '', rest: text };
+    const note = m[2].replace(/\s*(?:이?라고\s*(?:적어|해|써)\s*(?:줘|주세요)?|입니다|이야)\s*$/, '').trim();
+    return { note: note, rest: text.replace(m[0], m[1]) };
+  }
+
   function parseEntryText(text, today, payments) {
     let s = String(text || '').replace(/\[[^\]]*발신\]/g, ' ');
+    const n = extractNote(s);
+    let note = n.note;
+    s = n.rest;
     const canceled = /승인\s*취소|결제\s*취소|취소\s*승인/.test(s);
     const type = /입금|월급|급여|수입/.test(s) ? '수입' : '지출';
 
@@ -1538,6 +1549,11 @@
     if (card) s = s.replace(card[0], ' ');
 
     const a = extractAmount(s);
+    // 금액을 비고 뒤에 말한 경우에는 비고에서 가져온다
+    if (!a.amount && note) {
+      const fromNote = extractAmount(note);
+      if (fromNote.amount) { a.amount = fromNote.amount; note = fromNote.rest.replace(/\s+/g, ' ').trim(); }
+    }
     const content = a.rest
       .replace(/현금|계좌\s*이체|이체|체크|신용|일시불|\d+\s*개월|할부|승인|결제|사용|입금|출금|지출|수입/g, ' ')
       .replace(/(^|\s)(으로|로|에서|에|을|를|원|했어|했음|썼어)(?=\s|$)/g, ' ')
@@ -1545,7 +1561,7 @@
       .replace(/\s+/g, ' ')
       .trim();
 
-    return { 구분: type, 날짜: d.date, 금액: a.amount, 내용: content, 결제수단: payment, 취소: canceled };
+    return { 구분: type, 날짜: d.date, 금액: a.amount, 내용: content, 결제수단: payment, 비고: note, 취소: canceled };
   }
 
   /** 소분류 추정: 과거 내역의 내용 → 소분류 이름 → 소분류 설명. 없으면 '' */
@@ -1601,6 +1617,7 @@
     document.getElementById('reg-date').value = p.날짜 || formatDate(new Date());
     document.getElementById('reg-content').value = p.내용;
     document.getElementById('reg-amount').value = p.금액 || '';
+    document.getElementById('reg-note').value = p.비고;
     if (p.결제수단) {
       const paySel = document.getElementById('reg-payment');
       if (Array.from(paySel.options).some(o => o.value === p.결제수단)) paySel.value = p.결제수단;
@@ -1625,7 +1642,7 @@
       p.금액 ? formatWon(p.금액) : '금액 ?',
       paySel.value === '__etc__' ? document.getElementById('reg-payment-etc').value : paySel.value,
       sub || '소분류 ?'
-    ].join(' · ');
+    ].concat(p.비고 ? ['비고: ' + p.비고] : []).join(' · ');
     setSmartStatus(summary + '\n' + (missing.length ? missing.join('·') + '은(는) 직접 확인해 주세요.' : '확인 후 저장해 주세요.'));
   }
 
