@@ -65,4 +65,24 @@ r.check('가맹점 일부 일치', ctx.guessSubCat('스타벅스강남점', '지
 r.check('소분류 이름', ctx.guessSubCat('주말 장보기', '지출'), '장보기');
 r.check('설명 단어', ctx.guessSubCat('커피', '지출'), '간식');
 r.check('모르면 빈값', ctx.guessSubCat('알수없음', '지출'), '');
+
+console.log('\n=== 소분류 후보 순위 ===');
+setState(ctx, {
+  expenseMainCats: ['식비'], categoryMap: { 식비: ['외식', '간식', '장보기'] },
+  subCatDescMap: { 간식: '커피, 빵' },
+  allTransactions: [
+    { 구분: '지출', 날짜: '2026-12-01', 소분류: '외식', 내용: '이마트' },
+    { 구분: '지출', 날짜: '2026-12-05', 소분류: '장보기', 내용: '이마트' },
+    { 구분: '지출', 날짜: '2026-12-10', 소분류: '장보기', 내용: '이마트' },
+    { 구분: '지출', 날짜: '2026-12-12', 소분류: '장보기', 내용: '이마트' },
+    { 구분: '지출', 날짜: '2026-12-20', 소분류: '외식', 내용: '이마트' },
+    { 구분: '지출', 날짜: '2026-12-02', 소분류: '간식', 내용: '스타벅스' }
+  ]
+});
+r.check('최근 1건보다 가장 많이 쓴 분류', ctx.guessSubCat('이마트', '지출'), '장보기');
+r.check('후보는 여러 개', ctx.rankSubCats('이마트', '지출').map(c => c.sub).join(','), '장보기,외식');
+r.check('줄임말 스벅', ctx.guessSubCat('스벅', '지출'), '간식');
+r.check('지점명 달라도 일치', ctx.guessSubCat('스타벅스 역삼점', '지출'), '간식');
+r.check('후보 최대 3개', ctx.rankSubCats('이마트 커피', '지출').length <= 3, true);
+r.check('내용 없음은 후보 없음', ctx.rankSubCats('', '지출').length, 0);
 r.done();

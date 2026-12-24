@@ -157,10 +157,11 @@
       <div class="smart-wrap" id="smart-wrap">
         <textarea id="reg-smart" rows="2" placeholder="붙여넣거나 말하기 (예: 점심 김밥 8천원)" onpaste="onSmartPaste()"></textarea>
         <div class="smart-actions">
-          <button type="button" class="smart-btn" id="reg-mic" onclick="toggleVoiceInput()" style="display:none;">🎤 말하기</button>
           <button type="button" class="smart-btn" onclick="applySmartInput()">채우기</button>
+          <button type="button" class="smart-btn" id="reg-mic" onclick="toggleVoiceInput()" style="display:none;">🎤 말하기</button>
         </div>
         <div class="smart-status" id="reg-smart-status"></div>
+        <div class="smart-chips" id="reg-sub-chips"></div>
       </div>
       <div class="quick-add-wrap" id="quick-add-wrap" style="display:none;">
         <div class="quick-add-label">자주 쓰는 항목</div>
@@ -272,6 +273,10 @@
   .smart-wrap textarea { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; font-family: inherit; }
   .smart-actions { display: flex; gap: 8px; }
   .smart-btn { flex: 1; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .smart-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .smart-chips:empty { display: none; }
+  .smart-chips-label { font-size: 12px; color: var(--text-dim); }
+  .smart-chips .quick-chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
   .smart-btn.listening { background: var(--danger); border-color: var(--danger); color: #fff; }
   .smart-status { font-size: 13px; color: var(--text-dim); font-weight: 600; white-space: pre-line; line-height: 1.5; }
   .smart-status:empty { display: none; }
@@ -1566,33 +1571,81 @@
     return { 구분: type, 날짜: d.date, 금액: a.amount, 내용: content, 결제수단: payment, 비고: note, 취소: canceled };
   }
 
-  /** 소분류 추정: 과거 내역의 내용 → 소분류 이름 → 소분류 설명. 없으면 '' */
-  function guessSubCat(content, type) {
-    const squash = v => String(v || '').replace(/\s+/g, '').toLowerCase();
-    const key = squash(content);
-    if (!key) return '';
-    const words = content.split(/\s+/).filter(w => w.length >= 2).map(squash);
+  // 음성·줄임말을 가맹점 표기로 맞춘다 (비교용). 필요하면 여기에 추가한다
+  const MERCHANT_ALIASES = {
+    '스벅': '스타벅스', '맥날': '맥도날드', '버거킹': '버거킹', '베라': '배스킨라빈스', '배라': '배스킨라빈스',
+    '투썸': '투썸플레이스', '지에스': 'gs', '씨유': 'cu', '세븐': '세븐일레븐', '이마트24': '이마트24',
+    '쿠팡': '쿠팡', '올영': '올리브영', '다이소': '다이소', '컬리': '마켓컬리'
+  };
+
+  /** 소분류 비교용 문자열: 공백·기호 제거, 소문자, 줄임말 치환, 끝의 '○○점' 제거 */
+  function normalizeForMatch(v) {
+    let s = String(v || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+    Object.keys(MERCHANT_ALIASES).forEach(k => { if (s.indexOf(k) !== -1) s = s.split(k).join(MERCHANT_ALIASES[k]); });
+    const stripped = s.replace(/(본|지|직영)?점$/, '');
+    return stripped.length >= 2 ? stripped : s;
+  }
+
+  /**
+   * 소분류 후보 순위: [{sub, score}] 점수 내림차순(동점이면 최근 사용). 최대 3개.
+   * 과거 내역은 '같은 내용 10 · 포함 4 · 단어 일치 1'점을 더해 가장 많이 쓴 분류가 이긴다.
+   * 소분류 이름이 들어 있으면 +5, 설명 단어가 겹치면 +1.
+   */
+  function rankSubCats(content, type) {
+    const key = normalizeForMatch(content);
+    if (!key) return [];
+    const words = String(content).split(/\s+/).map(normalizeForMatch).filter(w => w.length >= 2);
     const available = [];
     (type === '수입' ? ['수입'] : expenseMainCats).forEach(m => (categoryMap[m] || []).forEach(s => available.push(s)));
 
-    let best = null;
+    const acc = {};
+    const add = (sub, pts, date) => {
+      const a = acc[sub] || (acc[sub] = { sub: sub, score: 0, date: '' });
+      a.score += pts;
+      if (String(date || '') > a.date) a.date = String(date || '');
+    };
     allTransactions.forEach(t => {
       if (t.구분 !== type || available.indexOf(t.소분류) === -1) return;
-      const past = squash(t.내용);
+      const past = normalizeForMatch(t.내용);
       if (past.length < 2) return;
-      let score = 0;
-      if (past === key) score = 3;
-      else if (key.indexOf(past) !== -1 || past.indexOf(key) !== -1) score = 2;
-      else if (words.some(w => past.indexOf(w) !== -1)) score = 1;
-      if (!score) return;
-      if (!best || score > best.score || (score === best.score && String(t.날짜) > String(best.date))) {
-        best = { score: score, date: t.날짜, sub: t.소분류 };
-      }
+      if (past === key) add(t.소분류, 10, t.날짜);
+      else if (key.indexOf(past) !== -1 || past.indexOf(key) !== -1) add(t.소분류, 4, t.날짜);
+      else if (words.some(w => past.indexOf(w) !== -1)) add(t.소분류, 1, t.날짜);
     });
-    if (best) return best.sub;
+    available.forEach(s => {
+      if (key.indexOf(normalizeForMatch(s)) !== -1) add(s, 5, '');
+      const desc = normalizeForMatch(subCatDescMap[s]);
+      if (desc && words.some(w => desc.indexOf(w) !== -1)) add(s, 1, '');
+    });
+    return Object.keys(acc).map(k => acc[k])
+      .sort((a, b) => b.score - a.score || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+      .slice(0, 3)
+      .map(a => ({ sub: a.sub, score: a.score }));
+  }
 
-    return available.find(s => key.indexOf(squash(s)) !== -1) ||
-           available.find(s => words.some(w => squash(subCatDescMap[s]).indexOf(w) !== -1)) || '';
+  /** 소분류 추정: 가장 높은 후보. 없으면 '' */
+  function guessSubCat(content, type) {
+    const c = rankSubCats(content, type);
+    return c.length ? c[0].sub : '';
+  }
+
+  let smartCtx = null; // 마지막으로 채운 결과: 후보 칩을 눌렀을 때 요약을 다시 그린다
+
+  function renderSubCatChips() {
+    const box = document.getElementById('reg-sub-chips');
+    if (!smartCtx || smartCtx.cands.length < 2) { box.innerHTML = ''; return; }
+    box.innerHTML = '<span class="smart-chips-label">소분류 후보</span>' + smartCtx.cands.map((c, i) =>
+      `<button type="button" class="quick-chip${c.sub === smartCtx.sub ? ' selected' : ''}" onclick="pickSubCatCandidate(${i})">${escapeHtml(c.sub)}</button>`
+    ).join('');
+  }
+
+  function pickSubCatCandidate(i) {
+    if (!smartCtx || !smartCtx.cands[i]) return;
+    smartCtx.sub = smartCtx.cands[i].sub;
+    document.getElementById('reg-sub-cat').value = smartCtx.sub;
+    onRegSubCatChange();
+    renderSubCatChips();
+    renderSmartSummary();
   }
 
   function setSmartStatus(msg) { document.getElementById('reg-smart-status').innerText = msg; }
@@ -1602,6 +1655,8 @@
     document.getElementById('smart-wrap').style.display = show ? 'flex' : 'none';
     document.getElementById('reg-smart').value = '';
     setSmartStatus('');
+    smartCtx = null;
+    renderSubCatChips();
     document.getElementById('reg-mic').style.display = speechRecognitionClass() ? '' : 'none';
   }
 
@@ -1626,13 +1681,21 @@
       else { paySel.value = '__etc__'; document.getElementById('reg-payment-etc').value = p.결제수단; }
       onRegPaymentChange();
     }
-    const sub = guessSubCat(p.내용, p.구분);
+    const cands = rankSubCats(p.내용, p.구분);
+    const sub = cands.length ? cands[0].sub : '';
     if (sub) {
       document.getElementById('reg-sub-cat').value = sub;
       onRegSubCatChange();
     } else {
       document.getElementById('reg-sub-cat').className = 'need-check';
     }
+    smartCtx = { p: p, sub: sub, cands: cands };
+    renderSubCatChips();
+    renderSmartSummary();
+  }
+
+  function renderSmartSummary() {
+    const p = smartCtx.p, sub = smartCtx.sub;
     const missing = [];
     if (!p.금액) missing.push('금액');
     if (!sub) missing.push('소분류');
@@ -1660,42 +1723,70 @@
     btn.innerText = on ? '■ 그만 듣기' : '🎤 말하기';
   }
 
+  /**
+   * 토글식 연속 듣기: 브라우저는 말이 잠깐 멈추면 인식을 끝내 버린다.
+   * 사용자가 '그만 듣기'를 누르기 전까지는 끝날 때마다 새 인식을 이어 시작하고, 들은 말은 앞 문장 뒤에 붙인다.
+   * 안전장치: 최대 VOICE_MAX_MS 후 자동 종료, 권한 거부·사용 불가 오류에서는 재시작하지 않는다.
+   */
+  const VOICE_MAX_MS = 30000;
+  let voiceState = null;
+
   function toggleVoiceInput() {
     if (voiceRec) { stopVoiceInput(false); return; }
+    if (!speechRecognitionClass()) return;
+    voiceState = { committed: '', heard: '', failed: '', fatal: false, stopping: false, timer: null };
+    if (!startVoiceSession()) { voiceState = null; setSmartStatus('음성 인식을 시작하지 못했습니다.'); return; }
+    voiceState.timer = setTimeout(() => stopVoiceInput(false), VOICE_MAX_MS);
+    setMicListening(true);
+    setSmartStatus('듣고 있습니다… 끝나면 "그만 듣기"를 눌러 주세요.');
+  }
+
+  /** 인식 한 토막을 시작한다. 시작하지 못하면 false */
+  function startVoiceSession() {
+    const st = voiceState;
     const Rec = speechRecognitionClass();
-    if (!Rec) return;
     const rec = new Rec();
     rec.lang = 'ko-KR';
     rec.interimResults = true;
-    let heard = '', failed = '';
+    rec.continuous = true;
     rec.onresult = ev => {
       if (voiceRec !== rec) return;
-      heard = Array.from(ev.results).map(r => r[0].transcript).join('').trim();
-      document.getElementById('reg-smart').value = heard;
+      const part = Array.from(ev.results).map(r => r[0].transcript).join('').trim();
+      st.heard = [st.committed, part].filter(Boolean).join(' ');
+      document.getElementById('reg-smart').value = st.heard;
     };
     rec.onerror = ev => {
-      failed = ev.error === 'no-speech' ? '말소리가 들리지 않았습니다.'
-        : ev.error === 'not-allowed' ? '마이크 권한이 필요합니다. 키보드의 마이크를 써도 됩니다.'
+      if (voiceRec !== rec) return;
+      if (ev.error === 'no-speech' || ev.error === 'aborted') { st.failed = '말소리가 들리지 않았습니다.'; return; }
+      st.fatal = true;
+      st.failed = ev.error === 'not-allowed' ? '마이크 권한이 필요합니다. 키보드의 마이크를 써도 됩니다.'
         : '이 화면에서는 음성 인식을 쓸 수 없습니다. 키보드의 마이크를 써 주세요.';
     };
     rec.onend = () => {
       if (voiceRec !== rec) return; // 모달을 닫으며 버린 인식
       voiceRec = null;
+      if (!st.stopping && !st.fatal) {
+        st.committed = st.heard;
+        if (startVoiceSession()) return; // 끊겼지만 계속 듣는다
+      }
+      clearTimeout(st.timer);
+      voiceState = null;
       setMicListening(false);
-      if (heard) applySmartInput();
-      else setSmartStatus(failed);
+      if (st.heard) applySmartInput();
+      else setSmartStatus(st.failed || '음성 인식을 시작하지 못했습니다.');
     };
-    try { rec.start(); } catch (e) { setSmartStatus('음성 인식을 시작하지 못했습니다.'); return; }
+    try { rec.start(); } catch (e) { voiceRec = null; return false; }
     voiceRec = rec;
-    setMicListening(true);
-    setSmartStatus('듣고 있습니다…');
+    return true;
   }
 
   /** discard: 들은 내용을 버린다(모달 닫기). 아니면 지금까지 들은 것으로 채운다 */
   function stopVoiceInput(discard) {
     const rec = voiceRec;
     if (!rec) return;
-    if (discard) { voiceRec = null; setMicListening(false); rec.abort(); }
+    const st = voiceState;
+    if (st) { st.stopping = true; clearTimeout(st.timer); }
+    if (discard) { voiceRec = null; voiceState = null; setMicListening(false); rec.abort(); }
     else rec.stop();
   }
 
@@ -1992,8 +2083,8 @@
       }
     }
   </script>
-  <script src="sheets-data.js?v=404ba025"></script>
-  <script src="sheets-write.js?v=9c950d27"></script>
-  <script src="static-adapter.js?v=8ae44d49"></script>
+  <script src="sheets-data.js?v=76250990"></script>
+  <script src="sheets-write.js?v=f2c0a538"></script>
+  <script src="static-adapter.js?v=dfd90f34"></script>
 </body>
 </html>
